@@ -176,6 +176,7 @@ GTFS時刻表に基づく計画運行本数です。
 富士急バス・小田急ハイウェイバスを統合しています。
 QGISで不要道路リンクと基準停留所を除外しています。
 停留所の除外は道路リンクの運行本数に影響しません。
+都市計画区域は濃いグレーの一点破線で表示しています。
 朝6～10時、日中10～16時、夕方16～19時、夜19～22時。
 </footer>
 
@@ -185,7 +186,7 @@ QGISで不要道路リンクと基準停留所を除外しています。
 <script>
 
 // ============================================================
-// data.jsonを外部ファイルとして読み込む
+// データ
 // ============================================================
 
 let D = null;
@@ -193,6 +194,7 @@ let D = null;
 let map;
 let lines;
 let points;
+let urbanArea;
 let legendDiv;
 
 const $ = id => document.getElementById(id);
@@ -492,6 +494,17 @@ function updateMap() {
     }
 
     // --------------------------------------------------------
+    // 都市計画区域を最前面へ
+    // --------------------------------------------------------
+
+    if (
+        urbanArea &&
+        map.hasLayer(urbanArea)
+    ) {
+        urbanArea.bringToFront();
+    }
+
+    // --------------------------------------------------------
     // 情報表示
     // --------------------------------------------------------
 
@@ -501,8 +514,8 @@ function updateMap() {
         pattern + "｜" +
         info.display_name +
         "｜運行日数 " +
-        info.days + "日" +
-        "｜1日 " +
+        info.days +
+        "日｜1日 " +
         info.trips + "便";
 
     $("counts").textContent =
@@ -525,7 +538,37 @@ function updateMap() {
 
 function initialize() {
 
+    // --------------------------------------------------------
+    // データ構造チェック
+    // --------------------------------------------------------
+
+    const required = [
+        "patterns",
+        "periods",
+        "hours",
+        "routes",
+        "center",
+        "shapes",
+        "segments",
+        "stops",
+        "urban_planning_area"
+    ];
+
+    const missing = required.filter(
+        key => D[key] == null
+    );
+
+    if (missing.length > 0) {
+        throw new Error(
+            "data.jsonの必須項目がありません: " +
+            missing.join(", ")
+        );
+    }
+
+    // --------------------------------------------------------
     // 運行パターン
+    // --------------------------------------------------------
+
     for (
         const [pattern, info]
         of Object.entries(D.patterns)
@@ -541,7 +584,10 @@ function initialize() {
         );
     }
 
+    // --------------------------------------------------------
     // 時間帯
+    // --------------------------------------------------------
+
     for (
         const [period, label]
         of Object.entries(D.periods)
@@ -554,7 +600,10 @@ function initialize() {
 
     $("period").value = "朝";
 
+    // --------------------------------------------------------
     // 路線
+    // --------------------------------------------------------
+
     for (
         const [id, name]
         of Object.entries(D.routes)
@@ -568,7 +617,10 @@ function initialize() {
         );
     }
 
+    // --------------------------------------------------------
     // 地図
+    // --------------------------------------------------------
+
     map = L.map("map").setView(
         D.center,
         11
@@ -606,8 +658,38 @@ function initialize() {
         }
     );
 
+    // --------------------------------------------------------
+    // 道路・停留所
+    // --------------------------------------------------------
+
     lines = L.layerGroup().addTo(map);
+
     points = L.layerGroup().addTo(map);
+
+    // --------------------------------------------------------
+    // 都市計画区域
+    // --------------------------------------------------------
+
+    urbanArea = L.geoJSON(
+        D.urban_planning_area,
+        {
+            style: {
+                color: "#555555",
+                weight: 4,
+                opacity: 0.95,
+                fillOpacity: 0,
+                dashArray: "14,6,2,6",
+                lineCap: "butt",
+                lineJoin: "round"
+            },
+
+            interactive: false
+        }
+    ).addTo(map);
+
+    // --------------------------------------------------------
+    // レイヤー切替
+    // --------------------------------------------------------
 
     L.control.layers(
         {
@@ -617,7 +699,8 @@ function initialize() {
         },
         {
             "道路リンク": lines,
-            "停留所": points
+            "停留所": points,
+            "都市計画区域": urbanArea
         },
         {
             collapsed: false
@@ -625,6 +708,10 @@ function initialize() {
     ).addTo(map);
 
     L.control.scale().addTo(map);
+
+    // --------------------------------------------------------
+    // セレクター
+    // --------------------------------------------------------
 
     for (const id of [
         "pattern",
@@ -640,7 +727,10 @@ function initialize() {
         );
     }
 
+    // --------------------------------------------------------
     // 凡例
+    // --------------------------------------------------------
+
     const legend = L.control({
         position: "bottomright"
     });
@@ -662,33 +752,36 @@ function initialize() {
 
 
 // ============================================================
-// data.json読み込み後に地図を初期化
+// data.json読み込み
 // ============================================================
 
-fetch("./data.json")
-    .then(response => {
+fetch("./data.json", {
+    cache: "no-store"
+})
+.then(response => {
 
-        if (!response.ok) {
-            throw new Error(
-                "data.jsonの読み込みに失敗しました"
-            );
-        }
+    if (!response.ok) {
+        throw new Error(
+            "data.jsonの読み込みに失敗しました: " +
+            response.status
+        );
+    }
 
-        return response.json();
-    })
-    .then(data => {
+    return response.json();
+})
+.then(data => {
 
-        D = data;
+    D = data;
 
-        initialize();
-    })
-    .catch(error => {
+    initialize();
+})
+.catch(error => {
 
-        $("info").textContent =
-            "エラー：" + error.message;
+    $("info").textContent =
+        "エラー：" + error.message;
 
-        console.error(error);
-    });
+    console.error(error);
+});
 
 </script>
 
